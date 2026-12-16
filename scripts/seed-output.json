@@ -1,0 +1,62 @@
+{
+  "network": "testnet",
+  "contractId": "CCOSLJRKWQ7P5XSVI3BRGRAJGGW5YQJE5QOICN3A3X3ZTMYM3ZGPJVPM",
+  "issuer": "GCGQUPKTGNDRROQQ4YQ2B6WZ5EFIPXGBEKUOTWG27XA6LO7BS7SNGR4I",
+  "createdAt": "2026-12-16T20:22:35.418Z",
+  "alarms": [
+    {
+      "key": "A",
+      "alarmId": "3",
+      "label": "Demo University CHM101 Final",
+      "amount": "100",
+      "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "expiresAt": 1800044547,
+      "createTx": "3217c0a8f43f44d454b71f96b980447693b2ea8c1a1c2b3f141a6de3d8eb5887",
+      "kdfSaltHex": "8478ffbcd1d6d9961e4381002dc86b7f",
+      "centres": [
+        {
+          "centre": "Abuja",
+          "pubkeyHex": "66cf28b07a28abd6a252b123cbd48229fabf3685a4b4a5269879b510f3040363"
+        },
+        {
+          "centre": "Lagos",
+          "pubkeyHex": "531fdfc97b2dffb344acf361424e419582fe223933877171dade87f753700605"
+        },
+        {
+          "centre": "Kano",
+          "pubkeyHex": "208a3a8450103452647241877d42f1e61606ed41d853a693bfa70f2abd9dd7fe"
+        }
+      ],
+      "questionsPublic": true
+    },
+    {
+      "key": "B",
+      "alarmId": "4",
+      "label": "Demo Professional Accounting Exam — Paper 2",
+      "amount": "75",
+      "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "expiresAt": 1800044547,
+      "createTx": "1cf7faea1570399504205e6b601b98dbc389a75a6b36a13ddbdf4eafe605ed88",
+      "kdfSaltHex": "2b26a4b7736035db348679e6fc5a65dc",
+      "centres": [
+        {
+          "centre": "Port Harcourt",
+          "pubkeyHex": "76ce6b3965f955176828c69ae0a781f62e769255bfadd1dd54a8f800c04d9bbd"
+        },
+        {
+          "centre": "Ibadan",
+          "pubkeyHex": "3c161782434db378ac41dd1d4964e776e59d378201098b86276e2ce9f97da48a"
+        }
+      ],
+      "questionsPublic": false
+    }
+  ],
+  "demoClaim": {
+    "alarmId": "3",
+    "claimant": "GB6DGRTLH7EAF77RPUZXG4KGTYASWDBIZHMCLGOQ643LI2OSKQN4AEQ6",
+    "variantIndex": 1,
+    "centre": "Lagos",
+    "claimTx": "718bc87db69d90aa401b09d7d18ba10ba49b918a7f30be540633ba5f245e51bc",
+    "claimedAt": 1797452569
+  }
+}
