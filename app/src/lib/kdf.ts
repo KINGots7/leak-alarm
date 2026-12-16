@@ -1,5 +1,5 @@
-import type { Variant } from "@leak-alarm/client";
-import { equalBytes } from "@leak-alarm/keyderive";
+import { matchVariants, type MatchOutcome, type Variant } from "@leak-alarm/client";
+import { buildClaimAttempts, type ClaimAttempt, type NormalizationVersion, type PreparedQuestions } from "@leak-alarm/keyderive";
 import type { KdfRequest, KdfResponse } from "./kdf.worker";
 
 let worker: Worker | null = null;
@@ -27,31 +27,51 @@ async function run(req: Omit<KdfRequest, "id">): Promise<{ publicKey: Uint8Array
   return res;
 }
 
-/** Derive the public key for one centre (argon2id, 64 MB, in a worker). */
-export async function derivePublicKey(questions: string[], salt: Uint8Array, centre: string): Promise<Uint8Array> {
-  return (await run({ questions, salt, centre })).publicKey;
+/** Derive the public key for one centre (argon2id, 64 MB, in a worker). New alarms always use v2. */
+export async function derivePublicKey(
+  questions: string[],
+  salt: Uint8Array,
+  centre: string,
+  version: NormalizationVersion = 2,
+): Promise<Uint8Array> {
+  return (await run({ version, questions, salt, centre })).publicKey;
 }
 
 /** Re-derive the key and sign `msg`; returns the signature and the pubkey it came from. */
-export async function deriveAndSign(questions: string[], salt: Uint8Array, centre: string, msg: Uint8Array) {
-  const r = await run({ questions, salt, centre, msg });
+export async function deriveAndSign(
+  version: NormalizationVersion,
+  questions: string[],
+  salt: Uint8Array,
+  centre: string,
+  msg: Uint8Array,
+) {
+  const r = await run({ version, questions, salt, centre, msg });
   return { publicKey: r.publicKey, signature: r.signature! };
+}
+
+export interface ClaimMatch {
+  prepared: PreparedQuestions;
+  attempts: ClaimAttempt[];
+  outcome: MatchOutcome<NormalizationVersion>;
 }
 
 /**
  * The claimant doesn't know which centre's wording they hold, and each centre
- * has its own salt, so derive once per centre and compare.
+ * has its own salt, so derive once per centre (for every centre) and compare
+ * with each stored pubkey. v2 first; legacy v1 layouts only if v2 finds nothing.
  */
 export async function findMatchingCentre(
-  questions: string[],
+  boxes: string[],
   salt: Uint8Array,
   variants: Variant[],
-  onProgress?: (index: number) => void,
-): Promise<number | null> {
-  for (let i = 0; i < variants.length; i++) {
-    onProgress?.(i);
-    const pk = await derivePublicKey(questions, salt, variants[i]!.centre);
-    if (equalBytes(pk, variants[i]!.pubkey)) return i;
-  }
-  return null;
+  onProgress?: (attempt: ClaimAttempt, attemptIndex: number, variantIndex: number) => void,
+): Promise<ClaimMatch> {
+  const { prepared, attempts } = buildClaimAttempts(boxes);
+  const outcome = await matchVariants(
+    variants,
+    attempts,
+    (a, centre) => derivePublicKey(a.questions, salt, centre, a.version),
+    (a, i) => onProgress?.(attempts[a]!, a, i),
+  );
+  return { prepared, attempts, outcome };
 }

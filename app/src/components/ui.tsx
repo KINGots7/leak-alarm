@@ -144,51 +144,36 @@ export function StrengthMeter({ questions }: { questions: string[] }) {
   );
 }
 
+/** Exactly two boxes: Question 1 and Question 2 of the paper (the two-question policy). */
 export function QuestionFields({
   value,
   onChange,
   idPrefix,
-  placeholder = "Paste the full question text…",
+  placeholders = ["Question 1, word for word as printed…", "Question 2, word for word as printed…"],
   disabled,
 }: {
   value: string[];
   onChange: (v: string[]) => void;
   idPrefix: string;
-  placeholder?: string;
+  placeholders?: [string, string];
   disabled?: boolean;
 }) {
+  const boxes = [value[0] ?? "", value[1] ?? ""];
   return (
     <div className="qfields">
-      {value.map((q, i) => (
+      {boxes.map((q, i) => (
         <div className="qfield" key={i}>
-          <label htmlFor={`${idPrefix}-${i}`}>
-            Question {i + 1}
-            {value.length > 1 && !disabled && (
-              <button
-                type="button"
-                className="linkbtn"
-                onClick={() => onChange(value.filter((_, j) => j !== i))}
-                aria-label={`Remove question ${i + 1}`}
-              >
-                remove
-              </button>
-            )}
-          </label>
+          <label htmlFor={`${idPrefix}-${i}`}>Question {i + 1}</label>
           <textarea
             id={`${idPrefix}-${i}`}
             rows={4}
             value={q}
             disabled={disabled}
-            placeholder={placeholder}
-            onChange={(e) => onChange(value.map((x, j) => (j === i ? e.target.value : x)))}
+            placeholder={placeholders[i]}
+            onChange={(e) => onChange(boxes.map((x, j) => (j === i ? e.target.value : x)))}
           />
         </div>
       ))}
-      {value.length < 3 && !disabled && (
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange([...value, ""])}>
-          + Add question
-        </button>
-      )}
     </div>
   );
 }

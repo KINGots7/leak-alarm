@@ -1,7 +1,11 @@
 /**
- * Demo exam content shared by the in-browser demo and scripts/seed.ts.
- * The same two CHM101 questions are worded slightly differently per centre
- * (numbers, word order), so a leaked copy reveals which centre it came from.
+ * Demo exam content shared by the in-browser demo and the scripts.
+ * Policy: a paper is identified by its FIRST TWO questions. Each centre's
+ * Question 1 and Question 2 differ in numbers AND sentence structure, so a
+ * leaked copy reveals which centre it came from and passes the similarity check.
+ *
+ * Do NOT edit the question strings: legacy (v1) alarms were derived from them
+ * exactly as written, including the "1. " / "2. " prefixes.
  *
  * These questions are PUBLIC (they are in this repo), so any alarm made with
  * them is claimable by anyone who reads the source. That is the point of the demo.
@@ -12,7 +16,9 @@ export interface DemoCentre {
 }
 
 export const DEMO_EXAM_LABEL = "Demo University CHM101 Final (demo)";
-export const SEED_EXAM_LABEL = "Demo University CHM101 Final";
+/** Label of the v1 seed (legacy alarm #3). */
+export const SEED_EXAM_LABEL_V1 = "Demo University CHM101 Final";
+export const SEED_EXAM_LABEL = "Demo University CHM101 Final (v2)";
 export const DEMO_REWARD_XLM = "50";
 export const DEMO_LEAKED_CENTRE = "Lagos";
 
@@ -39,6 +45,16 @@ export const DEMO_CENTRES: DemoCentre[] = [
     ],
   },
 ];
+
+/** Question 3 of the Lagos paper. It is printed on the paper but NOT part of the key (first two only). */
+export const DEMO_LAGOS_Q3 =
+  "3. Name the two products formed when dilute ethanoic acid reacts with magnesium ribbon, and write a balanced equation for the reaction.";
+
+/** The leaked Lagos paper as plain text, as printed: numbering, mark tags and all three questions. */
+export function demoPaperText(): string {
+  const [q1, q2] = demoCentre(DEMO_LEAKED_CENTRE).questions;
+  return [q1, "[10 marks]", "", q2, "[10 marks]", "", DEMO_LAGOS_Q3, "[5 marks]"].join("\n");
+}
 
 export function demoCentre(name: string): DemoCentre {
   const c = DEMO_CENTRES.find((x) => x.centre === name);

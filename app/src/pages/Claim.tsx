@@ -15,8 +15,8 @@ function Picker() {
       <p className="eyebrow">For whistleblowers</p>
       <h1>I have a leaked paper</h1>
       <p className="lede small">
-        Pick the exam the paper belongs to. You'll type its questions here, on your own device. If they match one of the
-        centre keys, you can claim the reward. Your text is never uploaded.
+        Pick the exam the paper belongs to. You'll type the <b>first two questions</b> of the paper here, on your own
+        device. If they match one of the centre keys, you can claim the reward. Your text is never uploaded.
       </p>
       <form
         className="card row-form"

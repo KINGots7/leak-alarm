@@ -5,12 +5,13 @@ import { bytesToHex, randomSalt } from "@leak-alarm/keyderive";
 import { CONFIG } from "../config";
 import ClaimPanel from "../components/ClaimPanel";
 import { CopyButton, ErrorBox, Explain, KdfNotice, Spinner, TxLink, TxProgress } from "../components/ui";
-import { DEMO_CENTRES, DEMO_EXAM_LABEL, DEMO_LEAKED_CENTRE, DEMO_REWARD_XLM, demoCentre } from "../demo/demoData";
+import { DEMO_CENTRES, DEMO_EXAM_LABEL, DEMO_LEAKED_CENTRE, DEMO_REWARD_XLM, demoCentre, demoPaperText } from "../demo/demoData";
 import { derivePublicKey } from "../lib/kdf";
 import { fundedBurnerKeypair, keypairToSigner } from "../lib/wallet";
 import { rememberDemoIssuer } from "../lib/demoIssuers";
 
 const leakedText = demoCentre(DEMO_LEAKED_CENTRE).questions;
+const paperText = demoPaperText();
 
 export default function Demo() {
   const [busy, setBusy] = useState<string | null>(null);
@@ -88,9 +89,10 @@ export default function Demo() {
         <div className="demo-step-body">
           <h2>The exam body arms an alarm</h2>
           <Explain>
-            "Demo University" sets the CHM101 final with three centres: Abuja, Lagos and Kano. Each gets slightly
-            different wording of the same two questions. Their keys are derived here, and only the public keys plus a{" "}
-            {DEMO_REWARD_XLM} XLM reward go on-chain.
+            "Demo University" sets the CHM101 final with three centres: Abuja, Lagos and Kano. The alarm is keyed on
+            the <b>first two questions</b> of each centre's paper, and each centre's wording differs in its numbers and
+            sentences. Their keys are derived here, and only the public keys plus a {DEMO_REWARD_XLM} XLM reward go
+            on-chain.
           </Explain>
           <button className="linkbtn" onClick={() => setShowVariants((v) => !v)}>
             {showVariants ? "Hide" : "Peek at"} the three wordings
@@ -145,15 +147,17 @@ export default function Demo() {
         <div className="demo-step-body">
           <h2>A photo of the paper leaks</h2>
           <Explain>
-            The night before the exam, this photo goes round a WhatsApp group. A student who sees it types the questions
-            into Leak Alarm instead of passing it on.
+            The night before the exam, this photo goes round a WhatsApp group. A student who sees it types the{" "}
+            <b>first two questions</b> into Leak Alarm instead of passing it on. Question numbers, "[10 marks]" tags and
+            symbols like ³ don't matter, and Question 3 isn't needed. Try "Copy text" and paste the whole paper into the
+            first box: it gets split automatically.
           </Explain>
           <figure className="leaked-paper">
-            <img src="./demo/leaked-paper-lagos.svg" alt="Photographed exam sheet stamped LAGOS CENTRE with two chemistry questions" />
+            <img src="./demo/leaked-paper-lagos.svg" alt="Photographed exam sheet stamped LAGOS CENTRE with three chemistry questions; the alarm uses questions 1 and 2" />
             <figcaption>leaked_paper.jpg · forwarded many times</figcaption>
           </figure>
           <div className="actions">
-            <CopyButton text={leakedText.join("\n\n")} label="Copy text" />
+            <CopyButton text={paperText} label="Copy text" />
             <button className="btn btn-amber" disabled={!created} onClick={() => setQuestions([...leakedText])}>
               ⤵ Fill the claim form with this paper
             </button>
@@ -168,8 +172,8 @@ export default function Demo() {
           <h2>The tip-off gets paid</h2>
           <Explain>
             The questions are tried against every centre's key on this device. The Lagos key matches. A fresh testnet
-            account is created for the student, who signs a message bound to that address, and the contract pays out
-            and records the leak.
+            account is created for the student, who saves its secret key (one tick), signs a message bound to that
+            address, and the contract pays out and records the leak.
           </Explain>
           {created ? (
             <ClaimPanel

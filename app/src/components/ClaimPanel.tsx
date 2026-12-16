@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { displayStatus, friendbotFund, isValidAccount, server, shortAddr, type Alarm, type TxPhase } from "@leak-alarm/client";
+import { Keypair } from "@stellar/stellar-sdk";
+import { displayStatus, formatUnits, friendbotFund, isValidAccount, server, shortAddr, type Alarm, type TxPhase } from "@leak-alarm/client";
+import type { ClaimAttempt, NormalizationVersion } from "@leak-alarm/keyderive";
 import { CONFIG, tokenLabel } from "../config";
 import { findMatchingCentre } from "../lib/kdf";
 import { performClaim, type ClaimOutcome, type ClaimStep } from "../lib/claimFlow";
-import { connectFreighter, fundedBurnerKeypair, keypairToSigner, type Signer } from "../lib/wallet";
-import { formatUnits } from "@leak-alarm/client";
+import { connectFreighter, fundKeypair, fundedBurnerKeypair, keypairToSigner, type Signer } from "../lib/wallet";
 import { AccountLink, CopyButton, ErrorBox, KdfNotice, QuestionFields, Spinner, TxLink, TxProgress } from "./ui";
 
 type Payout = "freighter" | "paste" | "burner";
@@ -24,37 +25,84 @@ const STEP_LABEL: Record<ClaimStep, string> = {
   submit: "Submitting claim()…",
 };
 
+interface Match {
+  index: number;
+  version: NormalizationVersion;
+  questions: string[];
+}
+
+interface Progress {
+  attempt: ClaimAttempt;
+  attemptIndex: number;
+  variant: number;
+}
+
 export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, onClaimed }: ClaimPanelProps) {
-  const [matching, setMatching] = useState<number | null>(null);
-  const [match, setMatch] = useState<number | null | undefined>(undefined);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [match, setMatch] = useState<Match | null | undefined>(undefined);
+  const [ambiguous, setAmbiguous] = useState<string[] | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [inputError, setInputError] = useState<string | null>(null);
   const [payout, setPayout] = useState<Payout>("burner");
   const [pasted, setPasted] = useState("");
+  const [burner, setBurner] = useState<Keypair | null>(null);
+  const [savedSecret, setSavedSecret] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [step, setStep] = useState<ClaimStep | null>(null);
   const [phase, setPhase] = useState<TxPhase | null>(null);
   const [hash, setHash] = useState<string>();
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<(ClaimOutcome & { claimant: string; relayed: boolean }) | null>(null);
-  const [secret, setSecret] = useState<string | null>(null);
 
   const status = displayStatus(alarm);
-  const filled = questions.filter((q) => q.trim()).length > 0;
+  const filled = questions.some((q) => q.trim());
+
+  function reset() {
+    setMatch(undefined);
+    setAmbiguous(null);
+    setNote(null);
+    setInputError(null);
+  }
 
   async function check() {
     setError(null);
-    setMatch(undefined);
+    reset();
     try {
-      const idx = await findMatchingCentre(questions, alarm.kdfSalt, alarm.variants, (i) => setMatching(i));
-      setMatch(idx);
+      const r = await findMatchingCentre(questions, alarm.kdfSalt, alarm.variants, (attempt, attemptIndex, variant) =>
+        setProgress({ attempt, attemptIndex, variant }),
+      );
+      if (r.prepared.error && r.attempts.length === 0) {
+        setInputError(r.prepared.error);
+        return;
+      }
+      const o = r.outcome;
+      if (o.status === "match") {
+        setMatch({ index: o.index, version: o.attempt.version, questions: o.attempt.questions });
+        const notes = [o.attempt.version === 2 ? r.prepared.note : null, o.attempt.version === 1 ? "Matched with legacy (v1) normalization." : null];
+        setNote(notes.filter(Boolean).join(" ") || null);
+        if (payout === "burner" && !burner) setBurner(Keypair.random());
+      } else if (o.status === "ambiguous") {
+        setAmbiguous(o.indices.map((i) => alarm.variants[i]!.centre));
+        setMatch(undefined);
+      } else {
+        setMatch(null);
+        if (r.prepared.error) setInputError(r.prepared.error);
+        else if (r.prepared.note) setNote(r.prepared.note);
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setMatching(null);
+      setProgress(null);
     }
   }
 
+  function choosePayout(p: Payout) {
+    setPayout(p);
+    if (p === "burner" && !burner) setBurner(Keypair.random());
+  }
+
   async function doClaim() {
-    if (match == null) return;
+    if (!match) return;
     setError(null);
     setHash(undefined);
     setPhase(null);
@@ -67,11 +115,11 @@ export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, 
         submitter = await connectFreighter();
         claimant = submitter.address;
       } else if (payout === "burner") {
-        setBusy("Creating a fresh testnet account and funding it via friendbot…");
-        const kp = await fundedBurnerKeypair();
-        setSecret(kp.secret());
-        submitter = keypairToSigner(kp, "demo", "Fresh account");
-        claimant = kp.publicKey();
+        if (!burner || !savedSecret) throw new Error("Save the new account's secret key first.");
+        setBusy("Activating your new testnet account via friendbot…");
+        await fundKeypair(burner);
+        submitter = keypairToSigner(burner, "demo", "Fresh account");
+        claimant = burner.publicKey();
       } else {
         claimant = pasted.trim();
         if (!isValidAccount(claimant)) throw new Error("That is not a valid G… address.");
@@ -90,8 +138,9 @@ export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, 
       setBusy(null);
       const out = await performClaim({
         alarm,
-        variantIndex: match,
-        questions,
+        variantIndex: match.index,
+        version: match.version,
+        questions: match.questions,
         claimant,
         submitter,
         onStep: setStep,
@@ -101,7 +150,7 @@ export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, 
         },
       });
       setDone({ ...out, claimant, relayed });
-      onClaimed?.({ ...out, claimant, centre: alarm.variants[match]!.centre });
+      onClaimed?.({ ...out, claimant, centre: alarm.variants[match.index]!.centre });
     } catch (e) {
       setError((e as Error).message);
       setBusy(null);
@@ -110,8 +159,8 @@ export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, 
     }
   }
 
-  if (done && match != null) {
-    const centre = alarm.variants[match]!.centre;
+  if (done && match) {
+    const centre = alarm.variants[match.index]!.centre;
     return (
       <div className="card success big-success">
         <div className="success-siren">🚨</div>
@@ -129,26 +178,18 @@ export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, 
         <p className="small muted">
           Payout account: <AccountLink address={done.claimant} />
         </p>
-        {secret && (
-          <div className="secret-box">
-            <p className="warn">
-              <b>Demo only. Save this secret key now.</b> It controls the account that received the reward. It is shown
-              this once and isn't stored anywhere.
-            </p>
-            <code className="mono secret">{secret}</code>
-            <div className="actions">
-              <CopyButton text={secret} label="Copy secret" />
-              <button className="btn btn-ghost btn-sm" onClick={() => setSecret(null)}>
-                I saved it, hide
-              </button>
-            </div>
-          </div>
+        {payout === "burner" && (
+          <p className="warn small">
+            The reward sits in the new account whose secret key you saved. Keep that key safe: this page will not show it again.
+          </p>
         )}
       </div>
     );
   }
 
-  const working = matching !== null || busy !== null || step !== null;
+  const working = progress !== null || busy !== null || step !== null;
+  const claimDisabled =
+    working || (payout === "paste" && !pasted.trim()) || (payout === "burner" && (!burner || !savedSecret));
 
   return (
     <div className="claim-panel">
@@ -156,17 +197,19 @@ export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, 
         <div className="errbox">This alarm is {status.toLowerCase()} and can no longer be claimed.</div>
       )}
       <div className="card">
-        <h3 className="card-title">Type the questions exactly as they appear on the leaked paper</h3>
+        <h3 className="card-title">Type the first two questions of the paper, word for word</h3>
         <p className="muted small">
-          Case, spacing, punctuation and quote style don't matter. <b>The order does</b>: question 1 first. The text is
-          checked on this device and is never sent anywhere.
+          Question numbers (1., Q2:), spaces, punctuation, symbols like ³ and mark tags like [10 marks] don't matter;{" "}
+          <b>every word and number in the question does</b>, and Question 1 comes first. You can also paste the whole
+          paper into the first box: it is split and the first two questions are used. The text is checked on this
+          device and is never sent anywhere.
         </p>
         <QuestionFields
           idPrefix="claim"
           value={questions}
           onChange={(q) => {
             onQuestionsChange(q);
-            setMatch(undefined);
+            reset();
           }}
           disabled={working}
         />
@@ -175,38 +218,52 @@ export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, 
             Check against {alarm.variants.length} centres
           </button>
         </div>
-        {matching !== null && (
+        {progress !== null && (
           <>
-            <KdfNotice what={`centre ${matching + 1}/${alarm.variants.length}: ${alarm.variants[matching]!.centre}`} />
+            <KdfNotice
+              what={`${progress.attempt.version === 1 ? "legacy v1 check" : "checking"} · centre ${progress.variant + 1}/${alarm.variants.length}: ${alarm.variants[progress.variant]!.centre}`}
+            />
             <ul className="derive-list">
               {alarm.variants.map((v, i) => (
-                <li key={i} className={i < matching ? "done no" : i === matching ? "active" : ""}>
+                <li key={i} className={i < progress.variant ? "done" : i === progress.variant ? "active" : ""}>
                   {v.centre}
-                  <span className="small muted">{i < matching ? "no match" : i === matching ? "deriving…" : "waiting"}</span>
+                  <span className="small muted">{i < progress.variant ? "derived" : i === progress.variant ? "deriving…" : "waiting"}</span>
                 </li>
               ))}
             </ul>
           </>
         )}
-        {match === null && (
+        {inputError && <div className="nomatch">{inputError}</div>}
+        {note && <p className="small muted">ℹ {note}</p>}
+        {ambiguous && (
+          <div className="errbox">
+            <b>The text matched more than one centre ({ambiguous.join(", ")}).</b> I can't tell which centre leaked, so
+            nothing will be claimed. Please report this to the issuer.
+          </div>
+        )}
+        {match === null && !inputError && (
           <div className="nomatch">
-            <b>No match. Check the wording and order.</b> The text didn't produce any centre's key. Make sure every word
-            and number is copied exactly, nothing is missing, and the questions are in the paper's order. Nothing was
-            submitted.
+            <b>No match.</b> The text didn't produce any centre's key. Check that you typed the <b>first two</b>{" "}
+            questions, in order, and that every word and number is copied exactly with nothing missing or added (no
+            answers). Nothing was submitted.
           </div>
         )}
       </div>
 
-      {match != null && (
+      {match && (
         <div className="card match-card">
           <div className="match-head">
-            <span className="chip chip-claimed">MATCH</span> This is the <b>{alarm.variants[match]!.centre}</b> centre's
-            paper.
+            <span className="chip chip-claimed">MATCH</span> This is the <b>{alarm.variants[match.index]!.centre}</b>{" "}
+            centre's paper.
           </div>
           <h3 className="card-title">Where should the reward go?</h3>
+          <p className="warn small">
+            ⚠ The payout address and this claim are <b>public on-chain forever</b>. Anyone can see which address received
+            the reward and trace where the money goes next. For privacy, use a fresh address that isn't linked to you.
+          </p>
           {!demo && (
             <label className="radio">
-              <input type="radio" checked={payout === "freighter"} onChange={() => setPayout("freighter")} disabled={working} />
+              <input type="radio" checked={payout === "freighter"} onChange={() => choosePayout("freighter")} disabled={working} />
               <span>
                 <b>My Freighter wallet</b>. Freighter signs and pays the fee.
               </span>
@@ -214,7 +271,7 @@ export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, 
           )}
           {!demo && (
             <label className="radio">
-              <input type="radio" checked={payout === "paste"} onChange={() => setPayout("paste")} disabled={working} />
+              <input type="radio" checked={payout === "paste"} onChange={() => choosePayout("paste")} disabled={working} />
               <span>
                 <b>Paste an address</b>
                 {payout === "paste" && (
@@ -228,14 +285,33 @@ export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, 
             </label>
           )}
           <label className="radio">
-            <input type="radio" checked={payout === "burner"} onChange={() => setPayout("burner")} disabled={working} />
+            <input type="radio" checked={payout === "burner"} onChange={() => choosePayout("burner")} disabled={working} />
             <span>
-              <b>I have no wallet</b>. Create a fresh testnet account in this browser (friendbot-funded). You'll see its
-              secret key once. <span className="chip chip-expired">demo only</span>
+              <b>I have no wallet</b>. Create a fresh testnet account in this browser (friendbot-funded).{" "}
+              <span className="chip chip-expired">demo only</span>
             </span>
           </label>
+          {payout === "burner" && burner && (
+            <div className="secret-box">
+              <p className="warn">
+                <b>Save this secret key before claiming.</b> It is the only way to control the account that receives the
+                reward. It is shown here once, isn't stored anywhere, and can't be recovered.
+              </p>
+              <p className="small muted">
+                Payout address: <span className="mono">{burner.publicKey()}</span>
+              </p>
+              <code className="mono secret">{burner.secret()}</code>
+              <div className="actions">
+                <CopyButton text={burner.secret()} label="Copy secret key" />
+              </div>
+              <label className="checkbox warn">
+                <input type="checkbox" checked={savedSecret} onChange={(e) => setSavedSecret(e.target.checked)} disabled={working} />
+                <span>I saved this secret key</span>
+              </label>
+            </div>
+          )}
           <div className="actions">
-            <button className="btn btn-primary btn-lg" disabled={working || (payout === "paste" && !pasted.trim())} onClick={() => void doClaim()}>
+            <button className="btn btn-primary btn-lg" disabled={claimDisabled} onClick={() => void doClaim()}>
               Claim {formatUnits(alarm.amount)} {tokenLabel(alarm.token)}
             </button>
           </div>

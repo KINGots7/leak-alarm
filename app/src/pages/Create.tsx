@@ -1,7 +1,17 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { createAlarm, parseUnits, type TxPhase, type Variant } from "@leak-alarm/client";
-import { bytesToHex, equalBytes, estimateStrength, randomSalt } from "@leak-alarm/keyderive";
+import { checkIssuerBalance, createAlarm, parseUnits, type TxPhase, type Variant } from "@leak-alarm/client";
+import {
+  FRAMING_WARNING,
+  bytesToHex,
+  checkCentreWording,
+  combineQuestions,
+  equalBytes,
+  estimateStrength,
+  normalizeQuestion,
+  randomSalt,
+  splitQuestions,
+} from "@leak-alarm/keyderive";
 import { CONFIG, tokenLabel } from "../config";
 import { ErrorBox, KdfNotice, Spinner, QuestionFields, StrengthMeter, TxLink, TxProgress, Explain } from "../components/ui";
 import { derivePublicKey } from "../lib/kdf";
@@ -16,7 +26,9 @@ interface CentreDraft {
 
 const utf8Len = (s: string) => new TextEncoder().encode(s).length;
 
-type Stage = "form" | "deriving" | "signer" | "tx" | "done";
+type Stage = "form" | "signer" | "balance" | "deriving" | "tx" | "done";
+
+const pairKey = (a: CentreDraft, b: CentreDraft) => `${combineQuestions(a.questions)}#${combineQuestions(b.questions)}`;
 
 export default function Create() {
   const [label, setLabel] = useState("");
@@ -27,6 +39,7 @@ export default function Create() {
     { centre: "", questions: ["", ""] },
   ]);
   const [override, setOverride] = useState(false);
+  const [acks, setAcks] = useState<Set<string>>(new Set());
   const [signerMode, setSignerMode] = useState<"freighter" | "demo">("demo");
 
   const [stage, setStage] = useState<Stage>("form");
@@ -39,6 +52,13 @@ export default function Create() {
 
   const strengths = useMemo(() => centres.map((c) => estimateStrength(c.questions)), [centres]);
   const anyWeak = strengths.some((s) => s.level === "weak");
+  const issues = useMemo(() => checkCentreWording(centres), [centres]);
+  const centreName = (i: number) => centres[i]!.centre.trim() || `Centre ${i + 1}`;
+  const centreErrors = (i: number) =>
+    issues
+      .filter((x) => x.kind === "identical" && (x.a === i || x.b === i))
+      .map((x) => `Same wording as ${centreName(x.a === i ? x.b : x.a)} after normalisation. Each centre needs its own wording, or a leak can't be traced.`);
+  const similar = issues.filter((x) => x.kind === "similar");
 
   const problems: string[] = [];
   if (!label.trim()) problems.push("Exam name is required.");
@@ -53,6 +73,11 @@ export default function Create() {
   if (names.some((n) => !n)) problems.push("Every centre needs a name.");
   if (new Set(names).size !== names.length) problems.push("Centre names must be unique.");
   if (centres.some((c) => utf8Len(c.centre.trim()) > 64)) problems.push("Centre names must be at most 64 bytes.");
+  if (centres.some((c) => c.questions.filter((q) => normalizeQuestion(q)).length < 2))
+    problems.push("Every centre needs Question 1 and Question 2 (the first two questions of its paper).");
+  if (issues.some((x) => x.kind === "identical")) problems.push("Two or more centres have identical wording. Change the wording so each centre differs.");
+  if (similar.some((x) => !acks.has(pairKey(centres[x.a]!, centres[x.b]!))))
+    problems.push("Some centres' wording is very similar. Make it differ more, or tick \"I understand\" for that pair.");
   if (anyWeak && !override) problems.push("At least one centre's questions are weak (easy to guess). Strengthen them or tick the demo override.");
 
   const update = (i: number, patch: Partial<CentreDraft>) =>
@@ -63,20 +88,7 @@ export default function Create() {
     setHash(undefined);
     setPhase(null);
     try {
-      setStage("deriving");
-      const salt = randomSalt();
-      const variants: Variant[] = [];
-      setDerived([]);
-      for (let i = 0; i < centres.length; i++) {
-        setDeriveIdx(i);
-        const c = centres[i]!;
-        const pubkey = await derivePublicKey(c.questions, salt, c.centre.trim());
-        if (variants.some((v) => equalBytes(v.pubkey, pubkey))) throw new Error(`Centre "${c.centre}" has the same key as another centre.`);
-        variants.push({ centre: c.centre.trim(), pubkey });
-        setDerived([...variants]);
-      }
-      setDeriveIdx(-1);
-
+      const amountUnits = parseUnits(amount);
       setStage("signer");
       let signer: Signer;
       if (signerMode === "freighter") {
@@ -87,13 +99,31 @@ export default function Create() {
         signer = keypairToSigner(kp, "demo", "Demo issuer");
       }
 
+      setStage("balance");
+      const bal = await checkIssuerBalance(CONFIG, CONFIG.tokenId, signer.address, amountUnits, tokenLabel(CONFIG.tokenId));
+      if (!bal.ok) throw new Error(bal.message);
+
+      setStage("deriving");
+      const salt = randomSalt();
+      const variants: Variant[] = [];
+      setDerived([]);
+      for (let i = 0; i < centres.length; i++) {
+        setDeriveIdx(i);
+        const c = centres[i]!;
+        const pubkey = await derivePublicKey(c.questions.slice(0, 2), salt, c.centre.trim());
+        if (variants.some((v) => equalBytes(v.pubkey, pubkey))) throw new Error(`Centre "${c.centre}" has the same key as another centre.`);
+        variants.push({ centre: c.centre.trim(), pubkey });
+        setDerived([...variants]);
+      }
+      setDeriveIdx(-1);
+
       setStage("tx");
       const r = await createAlarm(
         CONFIG,
         {
           issuer: signer.address,
           token: CONFIG.tokenId,
-          amount: parseUnits(amount),
+          amount: amountUnits,
           examLabel: label.trim(),
           expiresAt: Math.floor(new Date(expiry).getTime() / 1000),
           variants,
@@ -152,7 +182,8 @@ export default function Create() {
                   expiresAt: new Date(expiry).toISOString(),
                   createTx: result.hash,
                   kdfSaltHex: bytesToHex(result.salt),
-                  kdf: "argon2id m=65536KiB t=3 p=1 len=32; salt=sha256('leak-alarm-v1'||salt16||lower(centre))",
+                  kdf: "argon2id m=65536KiB t=3 p=1 len=32; salt=sha256('leak-alarm-v2'||salt16||lower(centre))",
+                  normalization: "v2: first two questions; NFKC, lowercase, leading labels and mark tags removed, only letters+digits kept; joined with '|'",
                   centres: result.variants.map((v, i) => ({ index: i, centre: v.centre, pubkeyHex: bytesToHex(v.pubkey) })),
                   note: "Questions are intentionally NOT included.",
                 })
@@ -202,8 +233,11 @@ export default function Create() {
 
       <h2 className="section-title">Centres &amp; wording variants</h2>
       <Explain>
-        Give each centre its own wording of the same questions: change numbers, names or word order. 2–3 long questions per
-        centre are best. Claimants have to type the questions in the paper's order.
+        <b>The rule: an alarm uses the first two questions of each centre's paper.</b> For every centre, enter its
+        Question 1 and Question 2 word for word as printed. Claimants type the same two questions from the leaked copy.
+        Give each centre its own wording: change several numbers <i>and</i> rephrase sentences, so a leaked copy can only
+        be that centre's. Question numbers, spacing, punctuation, symbols (³, ⁻) and mark tags ([10 marks]) are ignored;
+        every word and number counts.
       </Explain>
       {centres.map((c, i) => (
         <fieldset disabled={busy} className="card centre-card" key={i}>
@@ -228,11 +262,28 @@ export default function Create() {
             )}
           </div>
           <QuestionFields idPrefix={`c${i}`} value={c.questions} onChange={(q) => update(i, { questions: q })} />
+          {!normalizeQuestion(c.questions[1] ?? "") && splitQuestions(c.questions[0] ?? "").length >= 2 && (
+            <p className="warn small">
+              The Question 1 box seems to hold more than one question.{" "}
+              <button
+                type="button"
+                className="linkbtn"
+                onClick={() => update(i, { questions: splitQuestions(c.questions[0] ?? "").slice(0, 2) })}
+              >
+                Split into Question 1 and Question 2
+              </button>
+            </p>
+          )}
+          {centreErrors(i).map((m) => (
+            <p key={m} className="errbox small" role="alert">
+              {m}
+            </p>
+          ))}
           <StrengthMeter questions={c.questions} />
         </fieldset>
       ))}
       {centres.length < 20 && !busy && (
-        <button className="btn btn-ghost" onClick={() => setCentres((cs) => [...cs, { centre: "", questions: [...(cs[0]?.questions ?? [""])] }])}>
+        <button className="btn btn-ghost" onClick={() => setCentres((cs) => [...cs, { centre: "", questions: ["", ""] }])}>
           + Add centre
         </button>
       )}
@@ -260,6 +311,42 @@ export default function Create() {
         )}
       </fieldset>
 
+      {similar.length > 0 && (
+        <div className="card">
+          <h3 className="card-title warn">⚠ Very similar wording</h3>
+          <p className="small">{FRAMING_WARNING}</p>
+          {similar.map((x) => {
+            const k = pairKey(centres[x.a]!, centres[x.b]!);
+            const diff = [...x.comparison.onlyA, "→", ...x.comparison.onlyB].join(" ");
+            return (
+              <label key={`${x.a}-${x.b}`} className="checkbox warn">
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={acks.has(k)}
+                  onChange={(e) =>
+                    setAcks((s) => {
+                      const n = new Set(s);
+                      if (e.target.checked) n.add(k);
+                      else n.delete(k);
+                      return n;
+                    })
+                  }
+                />
+                <span>
+                  <b>
+                    {centreName(x.a)} vs {centreName(x.b)}
+                  </b>{" "}
+                  differ by only{" "}
+                  {x.comparison.editDistance <= 8 ? `${x.comparison.editDistance} character(s)` : `a few short words (${diff})`}. I
+                  understand the framing risk.
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+
       {problems.length > 0 && !busy && (
         <ul className="problems">
           {problems.map((p) => (
@@ -281,6 +368,7 @@ export default function Create() {
           </ul>
         </div>
       )}
+      {stage === "balance" && <Spinner>Checking the issuer's {tokenLabel(CONFIG.tokenId)} balance…</Spinner>}
       {stage === "signer" && <Spinner>{signerMode === "demo" ? "Funding demo issuer via friendbot…" : "Waiting for Freighter…"}</Spinner>}
       <TxProgress phase={phase} hash={hash} title="Create alarm" />
       <ErrorBox error={error} />

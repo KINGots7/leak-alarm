@@ -12,18 +12,23 @@ export default function About() {
 
       <h2>Key derivation</h2>
       <p>
-        The questions are normalised (Unicode NFKC, lowercase, punctuation and symbols removed, whitespace collapsed),
-        then joined in order with <code>" | "</code>. That text is stretched with <b>argon2id</b> (64 MB, 3 passes) into
-        a 32-byte seed for an ed25519 keypair. The argon2 salt is <code>sha256("leak-alarm-v1" ‖ salt ‖ centre)</code>.
-        Every centre therefore has its own salt, and precomputed tables don't carry over between alarms.
+        An alarm is keyed on the <b>first two questions</b> of each centre's paper. Each question is normalised (v2):
+        Unicode NFKC (so ³ becomes 3 and full-width letters become ASCII), lowercase, leading labels such as "1.",
+        "(2)", "Q1:" or "(a)" removed, mark tags such as "[10 marks]" removed, and then everything except letters and
+        digits dropped, spaces included. So "cm^3", "cm³" and "cm 3" are the same, but every word and number still
+        counts. The two questions are joined in order with <code>"|"</code>. That text is stretched with{" "}
+        <b>argon2id</b> (64 MB, 3 passes) into a 32-byte seed for an ed25519 keypair. The argon2 salt is{" "}
+        <code>sha256("leak-alarm-v2" ‖ salt ‖ centre)</code>. Every centre therefore has its own salt, and precomputed
+        tables don't carry over between alarms. Alarms made before this update used the older v1 rules; the claim page
+        still matches them with a legacy fallback.
       </p>
 
       <h2>Guessability (the main risk)</h2>
       <p>
         Anyone can try to <i>guess</i> the questions offline. Every guess costs one 64 MB argon2id run, but short or
         predictable questions ("What is the pH of water?") can still be brute-forced from a syllabus. That's why the
-        create form needs at least 60 characters and 10 words per centre, and recommends 2–3 long, specific questions
-        with concrete numbers and names. The strength meter is a rough guide, not a guarantee. Treat the reward as being
+        create form needs at least 60 letters/digits and 10 words per centre across the two questions, and works best
+        with long, specific questions with concrete numbers and names. The strength meter is a rough guide, not a guarantee. Treat the reward as being
         no bigger than the cost of guessing.
       </p>
 
@@ -38,8 +43,12 @@ export default function About() {
 
       <h2>Leak attribution</h2>
       <p>
-        Each centre gets slightly different wording, so only the leaked centre's key matches. The contract records{" "}
-        <code>leaked_variant</code> and emits a <code>claimed</code> event naming the centre.
+        Each centre gets different wording, so only the leaked centre's key matches. The contract records{" "}
+        <code>leaked_variant</code> and emits a <code>claimed</code> event naming the centre. The create form blocks
+        centres whose wording is identical after normalisation, and warns (and requires an explicit "I understand")
+        when two centres differ by only a few characters or one or two short numbers: a leaker holding one paper could
+        try a thousand small edits to produce another centre's key and frame that centre. The claim page derives a key
+        for every centre and only accepts the centre whose stored key matches byte for byte.
       </p>
 
       <h2>Limitations</h2>
@@ -50,7 +59,10 @@ export default function About() {
           from, which is the signal that matters before exam day.
         </li>
         <li>Retyped or paraphrased copies only match if every word and number is the same after normalisation.</li>
-        <li>If many centres share identical wording, the leak can only be narrowed down to that group.</li>
+        <li>
+          Claim payouts are public forever: the payout address can be traced. Use a fresh address, and save the secret
+          key of a "no wallet" account before claiming.
+        </li>
         <li>
           This is a testnet demo. The "no wallet" and demo-issuer options keep keys in your browser and are not meant for
           real funds.

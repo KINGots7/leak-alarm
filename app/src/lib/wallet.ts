@@ -34,6 +34,11 @@ export async function connectFreighter(): Promise<Signer> {
   };
 }
 
+/** Fund an existing (locally generated) keypair via friendbot. Testnet only. */
+export async function fundKeypair(kp: Keypair): Promise<void> {
+  await friendbotFund(kp.publicKey(), CONFIG.friendbotUrl);
+}
+
 /** Fresh in-browser keypair funded by friendbot. Testnet demo only. */
 export async function fundedBurnerKeypair(): Promise<Keypair> {
   const kp = Keypair.random();

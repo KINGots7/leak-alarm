@@ -1,9 +1,11 @@
 /// <reference lib="webworker" />
 // Runs argon2id off the main thread so the UI stays responsive.
-import { deriveVariantKeypair } from "@leak-alarm/keyderive";
+import { deriveVariantKeypairVersioned, type NormalizationVersion } from "@leak-alarm/keyderive";
 
 export type KdfRequest = {
   id: number;
+  /** 2 = current normalisation, 1 = legacy (alarms created before the v2 update). */
+  version: NormalizationVersion;
   questions: string[];
   salt: Uint8Array;
   centre: string;
@@ -15,9 +17,9 @@ export type KdfResponse =
   | { id: number; ok: false; error: string };
 
 self.onmessage = async (ev: MessageEvent<KdfRequest>) => {
-  const { id, questions, salt, centre, msg } = ev.data;
+  const { id, version, questions, salt, centre, msg } = ev.data;
   try {
-    const kp = await deriveVariantKeypair({ questions, salt, centre });
+    const kp = await deriveVariantKeypairVersioned(version, { questions, salt, centre });
     const res: KdfResponse = { id, ok: true, publicKey: kp.publicKey, signature: msg ? kp.sign(msg) : undefined };
     (self as unknown as Worker).postMessage(res);
   } catch (e) {
