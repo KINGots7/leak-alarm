@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1180" width="900" height="1180" role="img" aria-label="Photograph of a leaked CHM101 exam paper stamped LAGOS CENTRE">
+  <title>Leaked exam paper (Lagos centre) - Leak Alarm demo</title>
+  <defs>
+    <radialGradient id="table" cx="45%" cy="40%" r="80%"><stop offset="0" stop-color="#5a4636"/><stop offset="1" stop-color="#1f1610"/></radialGradient>
+    <linearGradient id="light" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 .45  0 0 0 0 .4  0 0 0 0 .32  0 0 0 .13 0"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur in="SourceAlpha" stdDeviation="14"/><feOffset dx="10" dy="16"/><feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="ink"><feTurbulence type="fractalNoise" baseFrequency=".05" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3"/></filter>
+    <filter id="stampTex"><feTurbulence type="fractalNoise" baseFrequency=".6" numOctaves="2" seed="11" result="t"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.3 1.25" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
+    <radialGradient id="vig" cx="50%" cy="50%" r="75%"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
+  </defs>
+  <rect width="900" height="1180" fill="url(#table)"/>
+  <g transform="rotate(-2.2 450 590)" filter="url(#shadow)">
+    <path d="M70 60 L834 52 L846 1120 L62 1128 Z" fill="#f3efe4"/>
+    <path d="M70 60 L834 52 L846 1120 L62 1128 Z" filter="url(#grain)" fill="#f3efe4"/>
+    <path d="M70 360 Q450 372 834 356" stroke="#d8d1bf" stroke-width="2" fill="none" opacity=".7"/>
+    <g font-family="Georgia, 'Times New Roman', serif" fill="#1d1d24" font-size="17.5" filter="url(#ink)">
+      <style>.b{font-weight:700} .m{font-style:italic;fill:#55555f;font-size:15px} .h{font-weight:700;letter-spacing:2px}</style>
+      <text x="450" y="128" text-anchor="middle" class="h" font-size="28">DEMO UNIVERSITY</text>
+      <text x="450" y="160" text-anchor="middle" font-size="15" letter-spacing="1">FACULTY OF SCIENCE · DEPARTMENT OF CHEMISTRY</text>
+      <line x1="120" y1="182" x2="780" y2="182" stroke="#1d1d24" stroke-width="1.5"/>
+      <text x="450" y="218" text-anchor="middle" class="b" font-size="20">CHM101: GENERAL CHEMISTRY I</text>
+      <text x="450" y="246" text-anchor="middle" font-size="17">FINAL EXAMINATION · FIRST SEMESTER</text>
+      <text x="120" y="292" font-size="15">Time allowed: 2 hours</text>
+      <text x="780" y="292" font-size="15" text-anchor="end">Paper code: CHM101-F</text>
+      <text x="120" y="320" font-size="14" class="m">Answer ALL questions. Show all working.</text>
+      <text x="120" y="340" font-size="14" class="m">Relative atomic masses: H = 1, C = 12, O = 16, Na = 23, K = 39, Ca = 40, Cl = 35.5</text>
+      <text x="112" y="420" class="h" font-size="17">SECTION A</text>
+      <text x="112" y="470" class="b">1.</text><text x="136" y="470">Using three drops of methyl orange as indicator, a student titrated 20.0</text>
+      <text x="136" y="497">cm³ of sodium hydroxide solution of unknown concentration against 0.120 mol</text>
+      <text x="136" y="524">dm⁻³ hydrochloric acid in a burette. The mean of three concordant titres was</text>
+      <text x="136" y="551">18.40 cm³. Write a balanced equation for the reaction and calculate the</text>
+      <text x="136" y="578">concentration of the sodium hydroxide solution in mol dm⁻³ and in g dm⁻³.</text>
+      <text x="136" y="619" class="m">[10 marks]</text>
+      <text x="112" y="671" class="b">2.</text><text x="136" y="671">A 15.0 g sample of impure calcium carbonate was heated strongly to constant</text>
+      <text x="136" y="698">mass and 6.16 g of carbon dioxide was given off. Calculate the percentage</text>
+      <text x="136" y="725">purity of the calcium carbonate sample, and state the volume the gas would</text>
+      <text x="136" y="752">occupy at room temperature and pressure (molar volume 24.0 dm³).</text>
+      <text x="136" y="793" class="m">[10 marks]</text>
+      <text x="450" y="1080" text-anchor="middle" font-size="13" class="m">Page 1 of 4 · DO NOT TURN OVER UNTIL INSTRUCTED</text>
+    </g>
+    <g transform="rotate(-9 640 960)" filter="url(#stampTex)" opacity=".9">
+      <rect x="505" y="912" width="270" height="92" rx="10" fill="none" stroke="#b3132a" stroke-width="6"/>
+      <rect x="515" y="922" width="250" height="72" rx="6" fill="none" stroke="#b3132a" stroke-width="2"/>
+      <text x="640" y="966" text-anchor="middle" font-family="'Courier New', monospace" font-weight="700" font-size="34" fill="#b3132a" letter-spacing="3">LAGOS</text>
+      <text x="640" y="988" text-anchor="middle" font-family="'Courier New', monospace" font-weight="700" font-size="17" fill="#b3132a" letter-spacing="6">CENTRE</text>
+    </g>
+    <path d="M70 60 L834 52 L846 1120 L62 1128 Z" fill="url(#light)"/>
+    <path d="M760 1128 q40 -60 86 -80 L846 1120 Z" fill="#000" opacity=".08"/>
+  </g>
+  <rect width="900" height="1180" fill="url(#vig)"/>
+</svg>
