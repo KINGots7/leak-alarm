@@ -1,21 +1,29 @@
-name: Deploy web app to GitHub Pages
+name: CI and GitHub Pages
 
+# Every push and pull request: contract tests (cargo) + keyderive/client tests + app build.
+# Pushes to main additionally publish app/dist to GitHub Pages, but only if both test jobs pass.
 on:
   push:
-    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
+  contract:
+    name: Contract tests (cargo)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+
   build:
+    name: Packages tests + app build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,14 +32,26 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run build:packages
       - run: npm run test -w @leak-alarm/keyderive
+      - run: npm run test -w @leak-alarm/client
+      - run: npm run typecheck
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: app/dist
+
   deploy:
-    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [contract, build]
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: true
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
