@@ -2,9 +2,11 @@
  * @leak-alarm/client — thin, dependency-light wrapper around the Leak Alarm
  * Soroban contract for browsers and Node (used by the app and the scripts).
  */
+import { LeakAlarmError, diagnosticEventsToNative, toLeakAlarmError } from "./errors.js";
 import {
   Account,
   Address,
+  Asset,
   BASE_FEE,
   Contract,
   Keypair,
@@ -47,61 +49,28 @@ export interface Alarm {
   createdAt: number;
 }
 
-export const CONTRACT_ERRORS: Record<number, string> = {
-  1: "AlarmNotFound",
-  2: "InvalidAmount",
-  3: "ExpiryInPast",
-  4: "NoVariants",
-  5: "TooManyVariants",
-  6: "DuplicatePubkey",
-  7: "InvalidLabel",
-  8: "InvalidCentre",
-  9: "NotOpen",
-  10: "Expired",
-  11: "NotExpired",
-  12: "InvalidVariant",
-};
+export {
+  CONTRACT_ERRORS,
+  FRIENDLY,
+  LeakAlarmError,
+  SAC_ERRORS,
+  diagnosticEventsToNative,
+  toLeakAlarmError,
+  type DiagEvent,
+  type ErrorContext,
+} from "./errors.js";
+export {
+  matchVariants,
+  matchingIndices,
+  type DerivePubkey,
+  type MatchAttempt,
+  type MatchOutcome,
+  type MatchVariant,
+} from "./matching.js";
 
-const FRIENDLY: Record<string, string> = {
-  AlarmNotFound: "No alarm with this id.",
-  NotOpen: "This alarm is no longer open (already claimed or refunded).",
-  Expired: "This alarm has expired.",
-  NotExpired: "This alarm has not expired yet.",
-  InvalidVariant: "Unknown centre / variant index.",
-  DuplicatePubkey: "Two centres produced the same key. Use different wording per centre.",
-  ExpiryInPast: "Expiry must be in the future.",
-};
-
-export class LeakAlarmError extends Error {
-  constructor(
-    message: string,
-    public readonly code?: string,
-    public readonly raw?: string,
-  ) {
-    super(message);
-    this.name = "LeakAlarmError";
-  }
-}
-
-/** Map a raw simulation / host error string to a readable error. */
-export function toLeakAlarmError(raw: string): LeakAlarmError {
-  const m = /Error\(Contract, #(\d+)\)/.exec(raw);
-  if (m) {
-    const code = CONTRACT_ERRORS[Number(m[1])] ?? `Contract#${m[1]}`;
-    return new LeakAlarmError(FRIENDLY[code] ?? code, code, raw);
-  }
-  if (/ed25519|Crypto|InvalidInput/i.test(raw)) {
-    return new LeakAlarmError(
-      "Signature rejected: it does not match this claimant / alarm / centre key.",
-      "BadSignature",
-      raw,
-    );
-  }
-  if (/balance is not sufficient|resulting balance is not within/i.test(raw)) {
-    return new LeakAlarmError("Insufficient token balance.", "InsufficientBalance", raw);
-  }
-  const first = raw.split("\n")[0] ?? raw;
-  return new LeakAlarmError(first.slice(0, 300), undefined, raw);
+/** Throw a decoded error for a failed simulation, using its diagnostic events. */
+function simulationError(cfg: NetConfig, sim: rpc.Api.SimulateTransactionErrorResponse): LeakAlarmError {
+  return toLeakAlarmError(sim.error, { leakAlarmContract: cfg.contractId, events: diagnosticEventsToNative(sim.events) });
 }
 
 export function server(cfg: NetConfig): rpc.Server {
@@ -123,7 +92,7 @@ export async function simulateCall(
     .setTimeout(60)
     .build();
   const sim = await server(cfg).simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(sim)) throw toLeakAlarmError(sim.error);
+  if (rpc.Api.isSimulationError(sim)) throw simulationError(cfg, sim);
   if (!sim.result) throw new LeakAlarmError(`No result from ${method}`);
   return sim.result.retval;
 }
@@ -212,6 +181,58 @@ export async function tokenBalance(cfg: NetConfig, token: string, who: string): 
   }
 }
 
+/** Contract id of the native XLM Stellar Asset Contract on this network. */
+export function nativeTokenId(networkPassphrase: string): string {
+  return Asset.native().contractId(networkPassphrase);
+}
+
+/**
+ * Margin kept back when the reward is paid in native XLM: the account's minimum
+ * reserve (1 XLM for a plain account) plus a generous allowance for fees/rent.
+ */
+export const NATIVE_RESERVE_MARGIN = 20_000_000n; // 2 XLM in stroops
+
+export interface BalanceCheck {
+  ok: boolean;
+  balance: bigint;
+  /** amount + margin that must be available */
+  required: bigint;
+  message?: string;
+}
+
+/** Pure check: is `balance` enough to lock `amount` (plus fees and, for XLM, the reserve)? */
+export function checkRewardBalance(p: {
+  balance: bigint;
+  amount: bigint;
+  isNative: boolean;
+  symbol: string;
+  decimals?: number;
+}): BalanceCheck {
+  const required = p.amount + (p.isNative ? NATIVE_RESERVE_MARGIN : 0n);
+  if (p.balance >= required) return { ok: true, balance: p.balance, required };
+  const fmt = (v: bigint) => formatUnits(v, p.decimals ?? 7, 7);
+  return {
+    ok: false,
+    balance: p.balance,
+    required,
+    message:
+      `Not enough balance: you have ${fmt(p.balance)} ${p.symbol}, the reward needs ${fmt(p.amount)} ${p.symbol} ` +
+      (p.isNative ? "(plus fees and the account's ~1 XLM minimum reserve; keep about 2 XLM spare)." : "(plus XLM for fees)."),
+  };
+}
+
+/** Read the issuer's token balance (simulated SAC `balance()`) and check it covers the reward. */
+export async function checkIssuerBalance(
+  cfg: NetConfig,
+  token: string,
+  issuer: string,
+  amount: bigint,
+  symbol = "tokens",
+): Promise<BalanceCheck> {
+  const [balance, decimals] = await Promise.all([tokenBalance(cfg, token, issuer), tokenDecimals(cfg, token)]);
+  return checkRewardBalance({ balance, amount, isNative: token === nativeTokenId(cfg.networkPassphrase), symbol, decimals });
+}
+
 /** Token decimals (SAC `decimals`), default 7. */
 export async function tokenDecimals(cfg: NetConfig, token: string): Promise<number> {
   try {
@@ -262,24 +283,32 @@ export async function invoke(
     .setTimeout(120)
     .build();
   onPhase?.("simulating");
-  let prepared;
-  try {
-    prepared = await s.prepareTransaction(tx);
-  } catch (e) {
-    throw toLeakAlarmError(String((e as Error)?.message ?? e));
-  }
+  const sim = await s.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) throw simulationError(cfg, sim);
+  const prepared = rpc.assembleTransaction(tx, sim).build();
   onPhase?.("signing");
   const signedXdr = await sign(prepared.toXDR(), cfg.networkPassphrase);
   const signed = TransactionBuilder.fromXDR(signedXdr, cfg.networkPassphrase);
   onPhase?.("submitting");
   const sent = await s.sendTransaction(signed);
   if (sent.status === "ERROR" || sent.status === "DUPLICATE" || sent.status === "TRY_AGAIN_LATER") {
-    throw new LeakAlarmError(`Submission failed (${sent.status})`, sent.status, JSON.stringify(sent.errorResult ?? ""));
+    const raw = JSON.stringify(sent.errorResult ?? "", (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+    const decoded = toLeakAlarmError(raw, { leakAlarmContract: cfg.contractId, events: diagnosticEventsToNative(sent.diagnosticEvents) });
+    throw new LeakAlarmError(
+      decoded.code ? decoded.message : `Submission failed (${sent.status})`,
+      decoded.code ?? sent.status,
+      raw,
+    );
   }
   onPhase?.("confirming", sent.hash);
   const res = await s.pollTransaction(sent.hash, { attempts: 40, sleepStrategy: () => 1500 });
   if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-    throw new LeakAlarmError(`Transaction ${sent.hash} failed (${res.status})`, res.status);
+    const events = res.status === rpc.Api.GetTransactionStatus.FAILED ? diagnosticEventsToNative(res.diagnosticEventsXdr) : [];
+    const decoded = toLeakAlarmError(`Transaction ${sent.hash} failed (${res.status})`, { leakAlarmContract: cfg.contractId, events });
+    throw new LeakAlarmError(
+      decoded.code ? `${decoded.message} (tx ${sent.hash})` : `Transaction ${sent.hash} failed (${res.status})`,
+      decoded.code ?? res.status,
+    );
   }
   onPhase?.("done", sent.hash);
   return {
