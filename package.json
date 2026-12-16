@@ -1,0 +1,17 @@
+{
+  "name": "leak-alarm",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "workspaces": ["packages/keyderive", "packages/client", "app", "scripts"],
+  "scripts": {
+    "build:packages": "npm run build -w @leak-alarm/keyderive -w @leak-alarm/client",
+    "test": "npm run test -w @leak-alarm/keyderive && cargo test",
+    "dev": "npm run build:packages && npm run dev -w @leak-alarm/app",
+    "build": "npm run build:packages && npm run build -w @leak-alarm/app",
+    "typecheck": "npm run build:packages && npm run typecheck -w @leak-alarm/app -w @leak-alarm/scripts",
+    "seed": "npm run build:packages && npm run seed -w @leak-alarm/scripts --",
+    "demo-claim": "npm run build:packages && npm run demo-claim -w @leak-alarm/scripts",
+    "e2e": "npm run build:packages && npm run e2e -w @leak-alarm/scripts"
+  }
+}
