@@ -7,7 +7,9 @@
     "seed": "tsx seed.ts",
     "demo-claim": "tsx demo-claim.ts",
     "e2e": "tsx e2e.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "claim-legacy": "tsx claim-legacy.ts",
+    "refund": "tsx refund.ts"
   },
   "dependencies": {
     "@leak-alarm/client": "*",

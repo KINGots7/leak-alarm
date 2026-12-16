@@ -1,26 +1,31 @@
 /**
- * Claims seeded alarm A as if the Lagos paper leaked: a fresh friendbot-funded
- * claimant (secret never printed) re-derives the key from the Lagos wording,
- * signs claim_message and submits claim(). Verifies status == Claimed and
- * leaked centre == Lagos, then appends the result to scripts/seed-output.json.
+ * Claims seeded v2 alarm A as if the Lagos paper leaked: the whole leaked paper
+ * text (numbering, mark tags, all three questions) is pasted "into one box",
+ * split, and its first two questions are matched against EVERY centre (v2).
+ * A fresh friendbot-funded claimant (secret never printed) signs claim_message
+ * and submits claim(). Verifies status == Claimed and leaked centre == Lagos,
+ * then records the result under v2.demoClaim in scripts/seed-output.json.
  */
 import { Keypair, claim, claimMessageLocal, claimMessageOnChain, explorer, formatUnits, friendbotFund, getAlarm, keypairSigner, tokenBalance } from "@leak-alarm/client";
-import { equalBytes } from "@leak-alarm/keyderive";
-import { DEMO_LEAKED_CENTRE, demoCentre } from "../app/src/demo/demoData.ts";
+import { equalBytes, prepareQuestions } from "@leak-alarm/keyderive";
+import { DEMO_LEAKED_CENTRE, demoPaperText } from "../app/src/demo/demoData.ts";
 import { assert, findMatchingVariant, loadConfig, readOutput, writeOutput } from "./lib.ts";
 
 async function main() {
   const cfg = loadConfig();
   const out = readOutput();
-  const a = (out.alarms ?? []).find((x: any) => x.key === "A");
-  if (!a) throw new Error("No alarm A in scripts/seed-output.json; run `npm run seed` first.");
+  const a = (out.v2?.alarms ?? []).find((x: any) => x.key === "A");
+  if (!a) throw new Error("No v2 alarm A in scripts/seed-output.json; run `npm run seed` first.");
   const alarmId = BigInt(a.alarmId);
   const alarm = await getAlarm(cfg, alarmId);
   console.log(`Alarm ${alarmId}: ${alarm.examLabel} [${alarm.status}]`);
   assert(alarm.status === "Open", "alarm A is not open");
 
-  const leaked = demoCentre(DEMO_LEAKED_CENTRE).questions;
-  console.log(`Trying the leaked ${DEMO_LEAKED_CENTRE} paper against ${alarm.variants.length} centres…`);
+  const prepared = prepareQuestions([demoPaperText()]);
+  assert(!prepared.error, prepared.error ?? "");
+  console.log(`Pasted paper split into ${prepared.found} questions; using the first two. ${prepared.note ?? ""}`);
+  const leaked = prepared.questions;
+  console.log(`Trying the leaked ${DEMO_LEAKED_CENTRE} paper against all ${alarm.variants.length} centres (v2)…`);
   const match = await findMatchingVariant(alarm.kdfSalt, alarm.variants, leaked);
   assert(match, "leaked text matched no centre");
   console.log(`  match: variant ${match.index} (${alarm.variants[match.index]!.centre})`);
@@ -48,9 +53,9 @@ async function main() {
   const delta = (await tokenBalance(cfg, alarm.token, who)) - before;
   console.log(`OK: status Claimed, leaked centre ${centre}, claimant balance +${formatUnits(delta)} (net of fee)`);
 
-  out.demoClaim = { alarmId: alarmId.toString(), claimant: who, variantIndex: match.index, centre, claimTx: r.hash, claimedAt: after.claimedAt };
+  out.v2.demoClaim = { alarmId: alarmId.toString(), claimant: who, variantIndex: match.index, centre, claimTx: r.hash, claimedAt: after.claimedAt };
   writeOutput(out);
-  console.log("Appended demoClaim to scripts/seed-output.json");
+  console.log("Recorded v2.demoClaim in scripts/seed-output.json");
 }
 
 main().catch((e) => {

@@ -10,5 +10,5 @@ dist/
 contracts/leak-alarm/test_snapshots/
 app/dist/
 packages/*/dist/
-scripts/.private-questions.json
+scripts/.private-questions*.json
 *.tsbuildinfo
