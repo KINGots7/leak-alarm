@@ -123,8 +123,8 @@ import { combineQuestions, prepareQuestions, removeMarkTags, splitQuestions, nor
  */
 export function typedSymbolsToUnicode(text: string): string {
   return text
-    .replace(/(?<![\p{L}\p{N}\p{M}])[Nn]\s*(?=\d)/gu, "₦")
-    .replace(/(?<=\d)\s*[xX]\s*(?=\d)/gu, " × ");
+    .replace(/(^|[^\p{L}\p{N}\p{M}])[Nn]\s*(?=\d)/gu, "$1₦")
+    .replace(/(\d)\s*[xX]\s*(?=\d)/gu, "$1 × ");
 }
 
 /**
@@ -141,11 +141,11 @@ export function typedSymbolsToUnicode(text: string): string {
  * "x-ray", "explain") are never touched because the x must stand alone between spaces.
  * Used only for an extra claim attempt; the v2 normalisation is unchanged.
  */
-const SPACED_TIMES =
-  /(?<=(?:[)\]}]|\p{N}|(?<![\p{L}\p{N}\p{M}])\p{L}\p{M}*\p{N}*)[^\S\r\n]+)[xX](?=[^\S\r\n]+(?:[(\[{]|\p{N}|\p{L}\p{M}*\p{N}*(?![\p{L}\p{N}\p{M}])))/gu;
-
+const OPERAND_BEFORE = /(?:[)\]}]|\p{N}|(?:^|[^\p{L}\p{N}\p{M}])\p{L}\p{M}*\p{N}*)[^\S\r\n]+$/u;
+const OPERAND_AFTER = /^[^\S\r\n]+(?:[(\[{]|\p{N}|\p{L}\p{M}*\p{N}*(?![\p{L}\p{N}\p{M}]))/u;
 export function spacedTimesToUnicode(text: string): string {
-  return text.replace(SPACED_TIMES, "×");
+  return text.replace(/[xX]/g, (x, at: number) =>
+    OPERAND_BEFORE.test(text.slice(0, at)) && OPERAND_AFTER.test(text.slice(at + 1)) ? "×" : x);
 }
 
 export interface ClaimAttempt {

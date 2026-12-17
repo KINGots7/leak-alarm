@@ -245,7 +245,8 @@ export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, 
           <div className="nomatch">
             <b>No match.</b> The text didn't produce any centre's key. Check that you typed the <b>first two</b>{" "}
             questions, in order, and that every word and number is copied exactly with nothing missing or added (no
-            answers). Nothing was submitted.
+            answers). If you pasted the whole paper, put only Question 1 in the first box and only Question 2 in the
+            second, without headings or instructions. Nothing was submitted.
           </div>
         )}
       </div>
