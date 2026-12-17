@@ -92,6 +92,28 @@ const LINE_LABEL_RE = /^\s*(?:question\s*\d+[a-z]?\b|q\s*\.?\s*\d+[a-z]?\b|\(\s*
 
 const hasText = (s: string) => normalizeQuestion(s).length > 0;
 
+/** The question number of a numbered line ("1." "Q1" "Question 1" "(1)" → 1). */
+function firstNumber(line: string): number | undefined {
+  const m = LINE_LABEL_RE.exec(line);
+  const d = m ? /\d+/u.exec(m[0]) : null;
+  return d ? Number(d[0]) : undefined;
+}
+
+/** "Page 1 of 4 · DO NOT TURN OVER …" / "Page 2/4". */
+const PAGE_FOOTER_RE = /^\s*page\s+\d+\s*(?:of|\/)\s*\d+\b/iu;
+
+/**
+ * Remove page-footer lines from a chunk. In the last chunk everything from the
+ * footer on (e.g. a centre stamp printed under it) is dropped too.
+ */
+function stripPageFooter(chunk: string, last: boolean): string {
+  const lines = chunk.split("\n");
+  const at = lines.findIndex((l) => PAGE_FOOTER_RE.test(l));
+  if (at < 0) return chunk;
+  if (last) return lines.slice(0, at).join("\n");
+  return lines.filter((l) => !PAGE_FOOTER_RE.test(l)).join("\n");
+}
+
 function splitInline(text: string): string[] {
   // "…dm⁻³. 2. A 15.0 g sample…" (line breaks lost when copying from a PDF).
   // Only the NEXT expected number counts, and only right after the end of a sentence.
@@ -114,8 +136,10 @@ function splitInline(text: string): string[] {
 
 /**
  * Split a pasted block (e.g. the whole paper) into questions, in order.
- * 1. Lines starting with a top-level number ("1." "2)" "(2)" "Q2:" "Question 2") start a new question;
- *    text before the first numbered line is its own question.
+ * 1. Lines starting with a top-level number ("1." "2)" "(2)" "Q2:" "Question 2") start a new question.
+ *    If the first numbered line is Question 1, everything above it (the paper header: university,
+ *    course, instructions, "SECTION A" …) is ignored; otherwise text before it is its own question.
+ *    Page-footer lines ("Page 1 of 4 · …") are dropped; in the last question, so is anything below one.
  * 2. Otherwise blank lines separate questions.
  * 3. Otherwise "… end of sentence. 2. Next question" inside one line.
  * Chunks with no letters/digits (e.g. a lone "[10 marks]") are dropped. Returns trimmed original text.
@@ -125,8 +149,11 @@ export function splitQuestions(text: string): string[] {
   const starts = lines.flatMap((l, i) => (LINE_LABEL_RE.test(l) ? [i] : []));
   let chunks: string[] = [];
   if (starts.length > 0) {
-    const bounds = starts[0] === 0 ? starts : [0, ...starts];
+    // Paper header (university, course, instructions, "SECTION A" …) above Question 1 is not a question.
+    const firstIsQ1 = firstNumber(lines[starts[0]!]!) === 1;
+    const bounds = starts[0] === 0 || firstIsQ1 ? starts : [0, ...starts];
     chunks = bounds.map((b, k) => lines.slice(b, bounds[k + 1] ?? lines.length).join("\n"));
+    chunks = chunks.map((c, k) => stripPageFooter(c, k === chunks.length - 1));
   }
   if (chunks.filter(hasText).length < 2) chunks = text.normalize("NFKC").split(/(?:\r\n|\r|\n)\s*(?:\r\n|\r|\n)/);
   if (chunks.filter(hasText).length < 2) chunks = splitInline(text.normalize("NFKC").replace(/\s+/gu, " "));

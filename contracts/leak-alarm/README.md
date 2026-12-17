@@ -4,7 +4,7 @@ This contract holds a bounty that pays out to anyone who can prove they have a l
 
 ## How it works
 
-1. Off-chain, the issuer normalises one question from each centre's wording variant. They run it through argon2id (salted with `kdf_salt`) to get a 32-byte seed, which becomes an ed25519 keypair. Only the **public keys** go on-chain.
+1. Off-chain, the issuer normalises the first two questions of each centre's paper (Question 1 and Question 2, combined in order). They run the combined text through argon2id (salted with `kdf_salt`) to get a 32-byte seed, which becomes an ed25519 keypair. Only the **public keys** go on-chain.
 2. `create_alarm` locks `amount` of any Soroban token (XLM SAC, USDC SAC, …) in the contract.
 3. A whistleblower with the leaked paper re-derives the private key. They sign `claim_message(alarm_id, their_address)` and submit `claim`. The contract checks the signature against `variants[variant_index].pubkey` and pays `claimant`.
 4. The message binds the claimant address, so a copied signature is useless to anyone else: front-running is impossible. `claimant` does **not** need to authorise the call, so a relayer can pay the fee.

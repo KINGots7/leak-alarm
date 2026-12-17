@@ -111,7 +111,21 @@ export function estimateStrength(questions: string[]): Strength {
 }
 
 import { combineQuestionsV1 } from "./v1.js";
-import { prepareQuestions, removeMarkTags, splitQuestions, normalizeQuestion as normalizeV2, type PreparedQuestions } from "./v2.js";
+import { combineQuestions, prepareQuestions, removeMarkTags, splitQuestions, normalizeQuestion as normalizeV2, type PreparedQuestions } from "./v2.js";
+
+/**
+ * Read keyboard stand-ins as the symbols printed on the paper, so a claimant who types
+ * "N3,000" or "6 x 10^23" matches a paper that printed "₦3,000" / "6 × 10²³" (v2 drops
+ * symbols like ₦ and × but keeps the letters N and x):
+ *  - "N"/"n" right before a number (optionally after spaces), not inside a word → "₦";
+ *  - a standalone "x"/"X" between two numbers ("6 x 10", "6x10") → "×".
+ * Applied to the raw text before normalisation; the v2 normalisation itself is unchanged.
+ */
+export function typedSymbolsToUnicode(text: string): string {
+  return text
+    .replace(/(?<![\p{L}\p{N}\p{M}])[Nn]\s*(?=\d)/gu, "₦")
+    .replace(/(?<=\d)\s*[xX]\s*(?=\d)/gu, " × ");
+}
 
 export interface ClaimAttempt {
   version: NormalizationVersion;
@@ -122,6 +136,8 @@ export interface ClaimAttempt {
 /**
  * Everything the claim page tries, in order:
  *  1. v2: the first two questions (one pasted box is auto-split);
+ *     then, only if it changes anything, the same text with keyboard stand-ins read as the
+ *     printed symbols (see typedSymbolsToUnicode) before the unchanged v2 normalisation;
  *  2. legacy v1: the boxes exactly as typed (v1 alarms used 1-3 boxes);
  *  3. legacy v1: a single pasted box split into its first 2 and first 3 questions
  *     (as pasted, and with mark tags such as "[10 marks]" removed, which v1 did not ignore).
@@ -130,7 +146,13 @@ export interface ClaimAttempt {
 export function buildClaimAttempts(boxes: string[]): { prepared: PreparedQuestions; attempts: ClaimAttempt[] } {
   const prepared = prepareQuestions(boxes);
   const attempts: ClaimAttempt[] = [];
-  if (!prepared.error) attempts.push({ version: 2, questions: prepared.questions, label: "v2" });
+  if (!prepared.error) {
+    attempts.push({ version: 2, questions: prepared.questions, label: "v2" });
+    const typed = prepared.questions.map(typedSymbolsToUnicode);
+    if (combineQuestions(typed) !== combineQuestions(prepared.questions)) {
+      attempts.push({ version: 2, questions: typed, label: "v2 (N→₦, x→×)" });
+    }
+  }
   const seen = new Set<string>();
   const addV1 = (questions: string[], label: string) => {
     const key = combineQuestionsV1(questions);

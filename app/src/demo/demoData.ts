@@ -50,10 +50,65 @@ export const DEMO_CENTRES: DemoCentre[] = [
 export const DEMO_LAGOS_Q3 =
   "3. Name the two products formed when dilute ethanoic acid reacts with magnesium ribbon, and write a balanced equation for the reaction.";
 
-/** The leaked Lagos paper as plain text, as printed: numbering, mark tags and all three questions. */
+/** Header lines printed above Question 1 on the demo paper (not part of any key). */
+export const DEMO_PAPER_HEADER: readonly string[] = [
+  "DEMO UNIVERSITY",
+  "FACULTY OF SCIENCE · DEPARTMENT OF CHEMISTRY",
+  "CHM101: GENERAL CHEMISTRY I",
+  "FINAL EXAMINATION · FIRST SEMESTER",
+  "Time allowed: 2 hours",
+  "Paper code: CHM101-F",
+  "Answer ALL questions. Show all working.",
+  "Relative atomic masses: H = 1, C = 12, O = 16, Na = 23, K = 39, Ca = 40, Cl = 35.5",
+  "SECTION A",
+];
+/** Footer and centre stamp printed below the questions on the leaked Lagos paper. */
+export const DEMO_PAPER_FOOTER: readonly string[] = ["Page 1 of 4 · DO NOT TURN OVER UNTIL INSTRUCTED", "LAGOS", "CENTRE"];
+
+/**
+ * Every line of text on the leaked Lagos photo (app/public/demo/leaked-paper-lagos.svg),
+ * top to bottom, with its line breaks: header, numbers on their own lines, wrapped
+ * question text, mark tags, footer and the "LAGOS CENTRE" stamp.
+ */
+export const DEMO_LAGOS_FULL_PAPER_TEXT = [
+  ...DEMO_PAPER_HEADER,
+  "1.",
+  "Using three drops of methyl orange as indicator, a student titrated 20.0",
+  "cm³ of sodium hydroxide solution of unknown concentration against 0.120 mol",
+  "dm⁻³ hydrochloric acid in a burette. The mean of three concordant titres was",
+  "18.40 cm³. Write a balanced equation for the reaction and calculate the",
+  "concentration of the sodium hydroxide solution in mol dm⁻³ and in g dm⁻³.",
+  "[10 marks]",
+  "2.",
+  "A 15.0 g sample of impure calcium carbonate was heated strongly to constant",
+  "mass and 6.16 g of carbon dioxide was given off. Calculate the percentage",
+  "purity of the calcium carbonate sample, and state the volume the gas would",
+  "occupy at room temperature and pressure (molar volume 24.0 dm³).",
+  "[10 marks]",
+  "3.",
+  "Name the two products formed when dilute ethanoic acid reacts with",
+  "magnesium ribbon, and write a balanced equation for the reaction.",
+  "[5 marks]",
+  ...DEMO_PAPER_FOOTER,
+].join("\n");
+
+/** The leaked Lagos paper as plain text, as printed: header, numbering, mark tags, all three questions, footer. */
 export function demoPaperText(): string {
   const [q1, q2] = demoCentre(DEMO_LEAKED_CENTRE).questions;
-  return [q1, "[10 marks]", "", q2, "[10 marks]", "", DEMO_LAGOS_Q3, "[5 marks]"].join("\n");
+  return [
+    ...DEMO_PAPER_HEADER,
+    "",
+    q1,
+    "[10 marks]",
+    "",
+    q2,
+    "[10 marks]",
+    "",
+    DEMO_LAGOS_Q3,
+    "[5 marks]",
+    "",
+    ...DEMO_PAPER_FOOTER,
+  ].join("\n");
 }
 
 export function demoCentre(name: string): DemoCentre {

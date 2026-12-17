@@ -201,7 +201,7 @@ export default function ClaimPanel({ alarm, questions, onQuestionsChange, demo, 
         <p className="muted small">
           Question numbers (1., Q2:), spaces, punctuation, symbols like ³ and mark tags like [10 marks] don't matter;{" "}
           <b>every word and number in the question does</b>, and Question 1 comes first. You can also paste the whole
-          paper into the first box: it is split and the first two questions are used. The text is checked on this
+          paper into the first box: the header is skipped, it is split and the first two questions are used. The text is checked on this
           device and is never sent anywhere.
         </p>
         <QuestionFields

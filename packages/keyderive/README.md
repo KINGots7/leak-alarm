@@ -19,9 +19,9 @@ keypair                ed25519 from the seed (Keypair.fromRawEd25519Seed)
 
 A bare letter with a dot ("a.") is not stripped, because "a" is also a word; "(a)" and "a)" are.
 
-- `splitQuestions(text)` splits a pasted block on line-start numbering, then blank lines, then "… sentence end. 2. Next".
+- `splitQuestions(text)` splits a pasted block on line-start numbering, then blank lines, then "… sentence end. 2. Next". When numbering starts at Question 1, the paper header above it is ignored; "Page N of M" footers are dropped.
 - `prepareQuestions(boxes)` accepts one pasted box (auto-split) or two boxes and returns the first two questions, with a note or an error.
-- `buildClaimAttempts(boxes)` lists what the claim page tries: v2 first, then legacy v1 layouts.
+- `buildClaimAttempts(boxes)` lists what the claim page tries: v2 first, then v2 with typed `N`/`x` read as `₦`/`×` (`typedSymbolsToUnicode`, only if that changes the text), then legacy v1 layouts.
 - `checkCentreWording(centres)` / `compareWording(a, b)`: identical wording (blocked) and similar wording (edit distance < 8, or ≤ 2 short differing tokens per side: framing risk).
 - `estimateStrength(questions)` is a rough guessability hint on the v2 text. Under 60 letters/digits or under 10 words is `weak`.
 

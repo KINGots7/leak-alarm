@@ -149,7 +149,7 @@ export default function Demo() {
           <Explain>
             The night before the exam, this photo goes round a WhatsApp group. A student who sees it types the{" "}
             <b>first two questions</b> into Leak Alarm instead of passing it on. Question numbers, "[10 marks]" tags and
-            symbols like ³ don't matter, and Question 3 isn't needed. Try "Copy text" and paste the whole paper into the
+            symbols like ³ don't matter, the header above Question 1 is ignored and Question 3 isn't needed. Try "Copy text" and paste the whole paper into the
             first box: it gets split automatically.
           </Explain>
           <figure className="leaked-paper">
