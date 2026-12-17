@@ -19,7 +19,7 @@ An on-chain bounty on Stellar (Soroban) that pays the first person who can prove
 
 Exam papers leak, and the people who could report a leak have no reason to.
 
-In Nigeria, NECO questions were reportedly being sold for about ₦3,000 before a recent exam. A 2025 WAEC English paper leak reportedly came to light through one person's tip-off. Tip-offs like that are rare because whistleblowers usually get nothing for the risk they take. Leakers, meanwhile, get paid.
+In Nigeria, NECO questions were reportedly being sold for about ₦3,000 before a recent exam ([BusinessDay](https://businessday.ng/education/article/alausa-reveals-neco-question-papers-sold-for-n3000-ahead-of-exams/)). A 2025 WAEC English paper leak reportedly came to light through one person's tip-off ([Business Hallmark](https://hallmarknews.com/?p=126588)). Tip-offs like that are rare because whistleblowers usually get nothing for the risk they take. Leakers, meanwhile, get paid.
 
 Leak Alarm flips the incentive. Before the exam, the exam body locks a reward. Anyone who gets the leaked paper can claim the reward straight away, without revealing the questions to anyone. The claim is public proof that the paper is out, and it shows which centre's copy leaked.
 
@@ -79,7 +79,7 @@ Each centre gets its own wording of the paper. The key is also salted per centre
 The claim page accepts either layout:
 
 - two boxes (Question 1, Question 2), or
-- everything pasted into one box (for example the whole paper). It is split on line-start numbering (`1.`, `2)`, `(2)`, `Q2:`, `Question 2`), then on blank lines, then on "… end of sentence. 2. Next question". If more than two questions are found, the first two are used and the page says so.
+- everything pasted into one box (for example the whole paper). It is split on line-start numbering (`1.`, `2)`, `(2)`, `Q2:`, `Question 2`), then on blank lines, then on "… end of sentence. 2. Next question". If the first numbered line is Question 1, the paper header above it (university, course, instructions, "SECTION A" …) is ignored, and so are page footers such as "Page 1 of 4 · …". If more than two questions are found, the first two are used and the page says so.
 
 Each question is then normalised (`packages/keyderive/src/v2.ts`):
 
@@ -89,6 +89,8 @@ Each question is then normalised (`packages/keyderive/src/v2.ts`):
 4. Everything except letters, digits and combining marks is dropped, **including spaces**. `cm^3`, `cm³` and `cm 3` all become `cm3`; `dm⁻³`, `dm^-3` and `dm-3` all become `dm3`; `25.0 cm` becomes `250cm`.
 
 The two normalised questions are joined with `|` and stretched with argon2id. Every word and number inside a question still counts, so a changed number, a changed word, an appended answer, a swapped order or a missing question gives a different key.
+
+**Typed stand-ins for symbols.** `₦` and `×` are symbols, so v2 drops them, but a claimant on a keyboard types the letters `N` and `x`, which v2 keeps. If the normal v2 attempt finds nothing, the claim page tries once more with `N`/`n` right before a number read as `₦` (`N3,000`, `N 3,000`) and a standalone `x`/`X` between numbers read as `×` (`6 x 10^23`, `6x10^23`). The normalisation itself is unchanged; a different number or word still gives a different key.
 
 **Legacy alarms.** Alarms #1–#8 were created with the older v1 normalization (`"leak-alarm-v1"`: 1–3 boxes, punctuation → spaces, joined with `" | "`). The claim page still matches them via a legacy fallback: if no centre matches under v2, it retries the boxes as typed (and the pasted paper split into 2 or 3 questions, with and without mark tags) under v1, and shows "matched with legacy (v1) normalization". Any alarm created from the live site before this update was deployed is also v1 and is covered by the same fallback.
 
@@ -218,7 +220,7 @@ Then set `CONTRACT_ID` (scripts) and `VITE_CONTRACT_ID` (app) to the new id.
 | Suite | Command | Result |
 |---|---|---|
 | Contract (Rust, soroban-sdk testutils): auth, validation, valid claim + attribution, front-running, wrong key, replay, expiry, refund, pagination, off-chain message equality | `cargo test` | **18 passed** |
-| keyderive (vitest): v2 normalisation (numbering, `cm^3`/`cm³`/`cm 3`, `dm⁻³`, spacing, quotes, mark tags, one-box paste), different keys for changed numbers/words/answers/order/count, splitting, legacy v1 vector (reproduces alarm #3's on-chain key), default 64 MB params, strength, similarity heuristic | `npm run test -w @leak-alarm/keyderive` | **32 passed** |
+| keyderive (vitest): v2 normalisation (numbering, `cm^3`/`cm³`/`cm 3`, `dm⁻³`, spacing, quotes, mark tags, one-box paste), different keys for changed numbers/words/answers/order/count, splitting, whole photo text with header and footer (3 questions; matches only Lagos of alarm #10 and reproduces its three on-chain keys), typed `N`/`x` read as `₦`/`×`, legacy v1 vector (reproduces alarm #3's on-chain key), default 64 MB params, strength, similarity heuristic | `npm run test -w @leak-alarm/keyderive` | **44 passed** |
 | client (vitest): error decoder (token `#10` → InsufficientBalance vs Leak Alarm `#10` → Expired, using captured testnet events and text logs), balance pre-check, variant matching (all variants, order-independent, ambiguity, v1 fallback) | `npm run test -w @leak-alarm/client` | **14 passed** |
 | Testnet end-to-end: validation (identical rejected, similar flagged), 10,000 XLM reward → insufficient balance (pre-check and decoded contract error), typing scenarios (no numbers, `cm^3`, one-box paste, appended answer, changed number), local == on-chain message, front-running / wrong claimant / wrong index rejected, relayed claim with exact balance check, attribution, second claim → `NotOpen` | `npm run e2e` | **passed** (alarm #9 above) |
 
