@@ -8,6 +8,7 @@ import {
   hexToBytes,
   normalizeQuestion,
   prepareQuestions,
+  spacedTimesToUnicode,
   splitQuestions,
   typedSymbolsToUnicode,
 } from "../src/index.js";
@@ -148,5 +149,86 @@ describe("typed ₦ / × stand-ins (extra v2 attempt)", () => {
     expect(await matches([Q1.replace("₦3,000", "N4,000"), Q2.replace("×", "x")])).toBeUndefined();
     expect(await matches([Q1.replace("₦3,000", "N3,000").replace("rice", "beans"), Q2.replace("×", "x")])).toBeUndefined();
     expect(await matches([Q1.replace("₦3,000", "N3,000"), Q2.replace("× 10^23", "x 10^22")])).toBeUndefined();
+  });
+});
+
+describe("typed spaced \" x \" for a printed × between letters/brackets (third v2 attempt)", () => {
+  const FAST = { memorySize: 256, iterations: 1 };
+  const salt = hexToBytes("0f0e0d0c0b0a09080706050403020100");
+  const Q1 = "1. For an ideal gas the product n × R × T is constant at fixed pressure. Explain what each symbol stands for.";
+  const Q2 = "2. Rearrange V = n × R × T ÷ P to make T the subject, then find T when V = 24 and P = 2.";
+  const pk = async (questions: string[]) =>
+    bytesToHex((await deriveVariantKeypair({ questions, salt, centre: "Abuja", params: FAST })).publicKey);
+  const firstMatch = async (boxes: string[], registered: string[]) => {
+    const target = await pk(registered);
+    const { attempts } = buildClaimAttempts(boxes);
+    for (const a of attempts.filter((x) => x.version === 2)) if ((await pk(a.questions)) === target) return a.label;
+    return undefined;
+  };
+  const typed = (q: string) => q.replace(/×/g, "x");
+
+  it("spacedTimesToUnicode converts only a spaced x between letters/digits/brackets", () => {
+    expect(spacedTimesToUnicode("n x R x T")).toBe("n × R × T");
+    expect(spacedTimesToUnicode("V = n X R x T ÷ P")).toBe("V = n × R × T ÷ P");
+    expect(spacedTimesToUnicode("(a + b) x (c + d)")).toBe("(a + b) × (c + d)");
+    expect(spacedTimesToUnicode("R1 x T2 and 3 x y")).toBe("R1 × T2 and 3 × y");
+    for (const keep of [
+      "solve for x",
+      "find x.",
+      "find the value of x",
+      "2x + 3",
+      "2 x + 3",
+      "x = 4",
+      "let x = 4",
+      "x and y",
+      "find x and y",
+      "the x axis",
+      "x-ray",
+      "an X-ray of a box",
+      "maximum",
+      "explain the extra max",
+      "a x\nb",
+    ]) {
+      expect(spacedTimesToUnicode(keep), keep).toBe(keep);
+    }
+  });
+
+  it("the printed × form matches on the first attempt; typed n x R x T matches via the extra attempt", async () => {
+    expect(await firstMatch([Q1, Q2], [Q1, Q2])).toBe("v2");
+    const labels = buildClaimAttempts([typed(Q1), typed(Q2)]).attempts.filter((a) => a.version === 2).map((a) => a.label);
+    expect(labels).toEqual(["v2", "v2 (N→₦, x→×, spaced x→×)"]);
+    expect(await firstMatch([typed(Q1), typed(Q2)], [Q1, Q2])).toBe("v2 (N→₦, x→×, spaced x→×)");
+    expect(await firstMatch([`${typed(Q1)}\n${typed(Q2)}`], [Q1, Q2])).toBe("v2 (N→₦, x→×, spaced x→×)");
+    // mixed: ₦ typed as N and × typed as x in the same paper
+    const R1 = Q1.replace("constant", "₦3,000 per mole and constant");
+    expect(await firstMatch([typed(R1).replace("₦", "N"), typed(Q2)], [R1, Q2])).toBe("v2 (N→₦, x→×, spaced x→×)");
+  });
+
+  it("a registered paper that literally printed a spaced x still matches on the first attempt", async () => {
+    const L1 = "1. Matrix A has size 3 x 4 and B has size n x m. Explain the rule for the product AB.";
+    const L2 = "2. A letter x is written on the board. Write the letters a x b in reverse order and explain.";
+    expect(await firstMatch([L1, L2], [L1, L2])).toBe("v2");
+  });
+
+  it("variable-x wording typed exactly as printed matches on the first attempt and gets no extra attempt", async () => {
+    const V1 = "1. Solve for x: 2x + 3 = 11, then find the value of x when the right side is doubled.";
+    const V2 = "2. An x-ray machine has maximum power 5 kW. If x = 4 hours, explain the extra cost; find x and y.";
+    expect(await firstMatch([V1, V2], [V1, V2])).toBe("v2");
+    expect(buildClaimAttempts([V1, V2]).attempts.filter((a) => a.version === 2).length).toBe(1);
+  });
+
+  it("6 x 10 and N3,000 still match through the existing second attempt", async () => {
+    const P1 = "1. A trader sells 40 bags of rice at ₦3,000 each. Calculate the total revenue in naira and explain your working.";
+    const P2 = "2. One mole contains 6.02 × 10^23 particles. How many molecules are in 0.25 mol of water vapour?";
+    expect(await firstMatch([P1.replace("₦", "N"), P2.replace("×", "x")], [P1, P2])).toBe("v2 (N→₦, x→×)");
+    // nothing more to convert, so no third attempt
+    expect(buildClaimAttempts([P1.replace("₦", "N"), P2.replace("×", "x")]).attempts.filter((a) => a.version === 2).length).toBe(2);
+  });
+
+  it("wrong answers / changed numbers or letters still fail", async () => {
+    expect(await firstMatch([typed(Q1).replace("n x R", "n x S"), typed(Q2)], [Q1, Q2])).toBeUndefined();
+    expect(await firstMatch([typed(Q1), typed(Q2).replace("V = 24", "V = 25")], [Q1, Q2])).toBeUndefined();
+    expect(await firstMatch([typed(Q1).replace("ideal", "real"), typed(Q2)], [Q1, Q2])).toBeUndefined();
+    expect(await firstMatch([typed(Q2), typed(Q1)], [Q1, Q2])).toBeUndefined();
   });
 });

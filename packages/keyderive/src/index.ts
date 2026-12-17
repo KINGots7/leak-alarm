@@ -127,6 +127,27 @@ export function typedSymbolsToUnicode(text: string): string {
     .replace(/(?<=\d)\s*[xX]\s*(?=\d)/gu, " × ");
 }
 
+/**
+ * Spaced "x" between operands, as typed for a printed "×" in a formula ("n x R x T",
+ * "(a + b) x (c + d)"). A standalone "x"/"X" with horizontal whitespace on BOTH sides
+ * becomes "×" only when
+ *  - the text just before the spaces is a closing bracket ")", "]", "}", a token ending
+ *    in a digit ("10", "R1", "10²"), or a single letter (optionally followed by digits:
+ *    "n", "R", "x2"), and
+ *  - the text just after the spaces is an opening bracket "(", "[", "{", a token starting
+ *    with a digit, or a single letter (optionally followed by digits).
+ * Multi-letter words on either side block it, so "find x and y", "the x axis", "2 x + 3",
+ * "x = 4", "solve for x", "find x." stay as typed; words containing x ("max", "box",
+ * "x-ray", "explain") are never touched because the x must stand alone between spaces.
+ * Used only for an extra claim attempt; the v2 normalisation is unchanged.
+ */
+const SPACED_TIMES =
+  /(?<=(?:[)\]}]|\p{N}|(?<![\p{L}\p{N}\p{M}])\p{L}\p{M}*\p{N}*)[^\S\r\n]+)[xX](?=[^\S\r\n]+(?:[(\[{]|\p{N}|\p{L}\p{M}*\p{N}*(?![\p{L}\p{N}\p{M}])))/gu;
+
+export function spacedTimesToUnicode(text: string): string {
+  return text.replace(SPACED_TIMES, "×");
+}
+
 export interface ClaimAttempt {
   version: NormalizationVersion;
   questions: string[];
@@ -138,6 +159,9 @@ export interface ClaimAttempt {
  *  1. v2: the first two questions (one pasted box is auto-split);
  *     then, only if it changes anything, the same text with keyboard stand-ins read as the
  *     printed symbols (see typedSymbolsToUnicode) before the unchanged v2 normalisation;
+ *     then, only if its normalised text differs from both earlier v2 attempts, that text
+ *     with a spaced " x " between letters/digits/brackets also read as "×"
+ *     (see spacedTimesToUnicode), so "n x R x T" matches a printed "n × R × T";
  *  2. legacy v1: the boxes exactly as typed (v1 alarms used 1-3 boxes);
  *  3. legacy v1: a single pasted box split into its first 2 and first 3 questions
  *     (as pasted, and with mark tags such as "[10 marks]" removed, which v1 did not ignore).
@@ -151,6 +175,11 @@ export function buildClaimAttempts(boxes: string[]): { prepared: PreparedQuestio
     const typed = prepared.questions.map(typedSymbolsToUnicode);
     if (combineQuestions(typed) !== combineQuestions(prepared.questions)) {
       attempts.push({ version: 2, questions: typed, label: "v2 (N→₦, x→×)" });
+    }
+    const spaced = typed.map(spacedTimesToUnicode);
+    const spacedKey = combineQuestions(spaced);
+    if (attempts.every((a) => combineQuestions(a.questions) !== spacedKey)) {
+      attempts.push({ version: 2, questions: spaced, label: "v2 (N→₦, x→×, spaced x→×)" });
     }
   }
   const seen = new Set<string>();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveVariantKeypairVersioned, hexToBytes, type NormalizationVersion } from "@leak-alarm/keyderive";
+import { buildClaimAttempts, deriveVariantKeypairVersioned, hexToBytes, type NormalizationVersion } from "@leak-alarm/keyderive";
 import { matchVariants, matchingIndices, type MatchAttempt, type MatchVariant } from "../src/index.js";
 
 const FAST = { memorySize: 256, iterations: 1 };
@@ -45,6 +45,22 @@ describe("matchVariants", () => {
     ];
     const r = await matchVariants(variants, attempts, deriveFn);
     expect(r).toMatchObject({ status: "match", index: 2, attempt: { version: 1 } });
+  });
+  it("tries every buildClaimAttempts attempt (incl. spaced x → ×) against every variant", async () => {
+    const printed: [string, string] = [
+      "1. For an ideal gas the product n × R × T is constant at fixed pressure. Explain each symbol.",
+      "2. Rearrange V = n × R × T ÷ P to make T the subject, then find T when V = 24 and P = 2.",
+    ];
+    const order = ["Abuja", "Gas", "Kano"];
+    const variants: MatchVariant[] = await Promise.all(
+      order.map(async (c) => ({ centre: c, pubkey: await derive(2, c === "Gas" ? printed : papers[c]!, c) })),
+    );
+    const { attempts } = buildClaimAttempts(printed.map((q) => q.replace(/×/g, "x")));
+    expect(attempts.filter((a) => a.version === 2).length).toBe(2);
+    const seen: string[] = [];
+    const r = await matchVariants(variants, attempts, deriveFn, (a, i) => seen.push(`${a}:${i}`));
+    expect(r).toMatchObject({ status: "match", index: 1, attempt: { label: "v2 (N→₦, x→×, spaced x→×)" } });
+    expect(seen).toEqual(["0:0", "0:1", "0:2", "1:0", "1:1", "1:2"]);
   });
   it("matchingIndices compares bytes per index", () => {
     const a = new Uint8Array([1, 2]);
